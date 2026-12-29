@@ -45,6 +45,7 @@ Auf `open3e/cmnd` (einstellbar) werden unter anderem diese Kommandos akzeptiert:
 {"mode": "write", "data": [[396, {"Comfort": 22.0}]], "addr": "0x680"}
 {"mode": "write", "data": [["396.Comfort", 22.0]], "addr": "0x680"}
 {"mode": "system"}
+{"mode": "update-check"}
 ```
 
 `read` und `read-json` verhalten sich hier gleich und veröffentlichen JSON,
@@ -64,6 +65,14 @@ können deshalb auf demselben Topic landen; `{didNumber}_{didName}` unterscheide
 sie. Das bisherige Schreibformat `{"396": 22.0}` bleibt ebenfalls möglich.
 Schreiben erfordert weiterhin die Freigabe und einen als schreibbar markierten
 Datenpunkt; eingestellte Grenzen bleiben wirksam.
+
+`update-check` fragt den Update-Server, welche Version er im Kanal `release`
+hat (mit `"channel": "dev"` im Dev-Kanal), wie der Knopf auf der Update-Seite.
+Das Ergebnis steht retained auf `<Basis>/update` als
+`{"installed_version": …, "latest_version": …, "release_url": …}`;
+solange nicht geprüft wurde, ist `latest_version` die laufende Version.
+Installieren lässt sich über MQTT nicht, das bleibt auf der Weboberfläche
+hinter Anmeldung und Sicherungspflicht.
 
 `system` veröffentlicht nicht retained auf `open3e/system` die erkannten Geräte
 und ihre beim DID-Scan gefundenen bekannten Datenpunkte mit den zugehörigen
@@ -127,6 +136,18 @@ und veröffentlicht ihn retained auf `<Basis>/Efficiency`, angemeldet als
 im eingeschwungenen Heizbetrieb, siehe [Anlage](anlage.md). An einer
 Wärmepumpe, die einige dieser Datenpunkte auch kennt, wird er nicht
 angemeldet.
+
+**Firmware.** Das Gateway-Gerät zeigt als Softwarestand die laufende
+Firmware. Dazu kommen eine `update`-Entität *Firmware* und ein Knopf *Nach
+Update suchen*. Das Gateway fragt den Update-Server nie von selbst; erst nach
+dem Knopfdruck (oder einer Prüfung auf der Update-Seite) kennt die Entität die
+neueste Version. Wer regelmäßig prüfen will, drückt den Knopf per
+HA-Automation, etwa einmal am Tag. Installiert wird auf der Weboberfläche,
+siehe [Update](update.md).
+
+**Warmwasser (531).** Die Auswahl für `DomesticHotWaterOperationState`
+schreibt neben `State` auch `Mode` (0 bei „Off“, sonst 1); nur danach richtet
+sich die Regelung.
 
 Schreibbare Zahlen werden als `number` angemeldet, Aufzählungen als `select`.
 Die Spalte **Beschriftungen** macht aus einer nackten Zahl eine Auswahlliste

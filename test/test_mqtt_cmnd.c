@@ -120,6 +120,19 @@ bool storage_hold_start(uint16_t ecu, storage_mode_t mode, uint32_t sec,
                         char *err, size_t size)
 { (void)ecu; (void)mode; (void)sec; (void)err; (void)size; return false; }
 
+static char check_channel[16];
+static int checks;
+bool update_online_check(const char *channel, char *err, size_t err_sz)
+{
+    checks++;
+    snprintf(check_channel, sizeof(check_channel), "%s", channel);
+    if (strcmp(channel, "release") != 0 && strcmp(channel, "dev") != 0) {
+        snprintf(err, err_sz, "channel must be release or dev");
+        return false;
+    }
+    return true;
+}
+
 static void reset(void)
 {
     publications = reads = writes = 0;
@@ -140,6 +153,15 @@ int main(void)
     assert(strcmp(cJSON_GetObjectItem(cJSON_GetArrayItem(features, 1), "topic")->valuestring,
                   "open3e/Temperature") == 0);
     cJSON_Delete(system);
+
+    /* update-check: release by default, the named channel otherwise */
+    reset();
+    execute("{\"mode\":\"update-check\"}");
+    assert(checks == 1 && strcmp(check_channel, "release") == 0 && publications == 0);
+    execute("{\"mode\":\"update-check\",\"channel\":\"dev\"}");
+    assert(checks == 2 && strcmp(check_channel, "dev") == 0);
+    execute("{\"mode\":\"update-check\",\"channel\":\"beta\"}");
+    assert(strcmp(last_topic, "open3e/ERR") == 0 && strstr(last_payload, "update-check"));
 
     reset();
     execute("{\"mode\":\"read-json\",\"addr\":\"1664\",\"data\":[257,\"0x6a1.[257,259]\"]}");

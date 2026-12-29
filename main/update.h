@@ -72,4 +72,13 @@ void update_abort(void);
 bool update_online_check(const char *channel, char *err, size_t err_sz);
 bool update_online_install(const char *channel, char *err, size_t err_sz);
 
+/* The running firmware's version, as the build stamped it. */
+const char *update_running_version(void);
+
+/* Retained on <base>/update for Home Assistant's update entity: the running
+ * version, and the newest one the last check found -- the running one while
+ * nothing has been checked, so HA reads "up to date" rather than guessing.
+ * Called on every broker connect and after each successful check. */
+void update_publish_state(void);
+
 #endif /* O3E_UPDATE_H */

@@ -15,6 +15,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "app_config.h"
+#include "esp_app_desc.h"
+#include "mqtt_pub.h"
 #include "ota.h"
 #include "update_pkg.h"
 
@@ -469,6 +472,7 @@ static void online_task(void *arg)
     } else {
         if (do_check(err, sizeof(err))) {
             s_st.state = UPDATE_IDLE;
+            update_publish_state();
         } else {
             fail(err);
         }
@@ -515,4 +519,42 @@ bool update_online_check(const char *channel, char *err, size_t err_sz)
 bool update_online_install(const char *channel, char *err, size_t err_sz)
 {
     return online_start(channel, true, err, err_sz);
+}
+
+const char *update_running_version(void)
+{
+    return esp_app_get_description()->version;
+}
+
+void update_publish_state(void)
+{
+    mqtt_cfg_t cfg;
+    mqtt_cfg_get(&cfg);
+    if (!cfg.base_topic[0]) {
+        return;
+    }
+    update_status_t st;
+    update_status(&st);
+    const char *installed = update_running_version();
+    const char *latest = st.avail_version[0] ? st.avail_version : installed;
+
+    cJSON *j = cJSON_CreateObject();
+    if (!j) {
+        return;
+    }
+    cJSON_AddStringToObject(j, "installed_version", installed);
+    cJSON_AddStringToObject(j, "latest_version", latest);
+    /* Only keys Home Assistant knows: its update entity checks the payload
+     * against a schema and drops the whole message for one extra key. */
+    cJSON_AddStringToObject(j, "release_url",
+                            "https://github.com/boonkerz/open3e-esp32/releases");
+    char *payload = cJSON_PrintUnformatted(j);
+    cJSON_Delete(j);
+    if (!payload) {
+        return;
+    }
+    char topic[CFG_TOPIC_MAX + 8];
+    snprintf(topic, sizeof(topic), "%s/update", cfg.base_topic);
+    mqtt_pub_raw(topic, payload, true);
+    free(payload);
 }

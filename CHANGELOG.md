@@ -28,9 +28,23 @@ bis dahin auf der Flash-Seite lag.
   Schema zeigt ihn dann ohne Temperatur. Liefert der Fühler der hydraulischen
   Weiche (DID 282) einen Wert, steht dieser als Puffertemperatur im Schema;
   bei der Vitocal 200-A ie ist der Puffer die Weiche (Xtra123, #36).
+- **Firmware-Update in Home Assistant.** Eine `update`-Entität zeigt die
+  laufende und, nach einer Prüfung, die neueste Firmware; der Knopf „Nach
+  Update suchen“ (oder `{"mode": "update-check"}` auf dem Kommando-Topic)
+  fragt den Update-Server. Installiert wird weiter über die Weboberfläche
+  (tco99ttocs, #41).
+
+### Geändert
+
+- **Datenpunkte aus open3e 0.11.0.** DID 386 (Umschaltventil) kommt jetzt als
+  Aufzählung `{"ID": …, "Text": …}`, 272 (Warmwasser-Durchfluss) dekodiert mit
+  `TapActive`, 1606 um den Faktor 10 korrigiert, 1138 und 1411 schreibbar.
+  Wirkungsgrad, Anlagenbild und Schema lesen 386 in beiden Formen.
 
 ### Behoben
 
+- **Softwarestand des Gateway-Geräts in Home Assistant** ist die Firmware,
+  nicht mehr das Datum der Datenpunkt-Datenbank (#41).
 - **Warmwasser aus Home Assistant ein- und ausschalten (DID 531).** Das
   `select` schrieb nur `State` und ließ `Mode` auf 1; die Regelung übernahm
   das nicht. Es sendet jetzt `Mode` mit, 0 für „Off“, sonst 1

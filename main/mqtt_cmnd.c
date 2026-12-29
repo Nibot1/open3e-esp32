@@ -21,6 +21,7 @@
 #include "o3e_db.h"
 #include "o3e_json.h"
 #include "poller.h"
+#include "update.h"
 
 static const char *TAG = "cmnd";
 
@@ -589,6 +590,21 @@ static void do_write(uint16_t ecu, const cJSON *data)
     }
 }
 
+/* {"mode":"update-check"} or {"mode":"update-check","channel":"dev"}
+ *
+ * Asks the update site which version it has, as the button on the update page
+ * does; the answer lands on <base>/update. Only a check: installing stays on
+ * the web page, behind the login and the backup rule. */
+static void do_update_check(const cJSON *root)
+{
+    const cJSON *ch = cJSON_GetObjectItemCaseSensitive(root, "channel");
+    char err[96] = "";
+    if (!update_online_check(cJSON_IsString(ch) ? ch->valuestring : "release",
+                             err, sizeof(err))) {
+        reply_error("update-check: %s", err);
+    }
+}
+
 static void do_system(void)
 {
     char *scan = e3_scan_result_json();
@@ -881,13 +897,15 @@ static void execute(const char *payload)
         do_storage(ecu, root);
     } else if (strcmp(mode->valuestring, "output") == 0) {
         do_output(root);
+    } else if (strcmp(mode->valuestring, "update-check") == 0) {
+        do_update_check(root);
     } else if (strcmp(mode->valuestring, "write-raw") == 0 ||
                strcmp(mode->valuestring, "write-sid77") == 0 ||
                strcmp(mode->valuestring, "write-raw-sid77") == 0) {
         reply_error("mode '%s' is not supported by this gateway", mode->valuestring);
     } else {
         reply_error("bad mode '%s'; supported: read, read-json, read-raw, read-pure, "
-                    "read-all, read-all-json, write, system, grid, storage, output",
+                    "read-all, read-all-json, write, system, grid, storage, output, update-check",
                     mode->valuestring);
     }
     cJSON_Delete(root);

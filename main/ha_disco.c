@@ -22,6 +22,7 @@
 #include "o3e_db.h"
 #include "o3e_json.h"
 #include "poller.h"
+#include "update.h"
 
 static const char *TAG = "ha";
 
@@ -108,6 +109,7 @@ static void pub_retained(const char *topic, const char *payload)
 }
 
 static void ha_disco_grid(const mqtt_cfg_t *cfg, const char *dev_id, bool clear);
+static void ha_disco_update(const mqtt_cfg_t *cfg, const char *dev_id, bool clear);
 static void ha_disco_contacts(const mqtt_cfg_t *cfg, const char *dev_id, bool clear);
 
 /* Map the open3e unit string onto a Home Assistant device class. Only units
@@ -243,8 +245,10 @@ static void add_device(o3e_buf_t *b, const mqtt_cfg_t *cfg, const char *dev_id,
          * two devices both called "open3e Gateway" are told apart only by a
          * MAC address. */
         o3e_buf_add_json_str(b, cfg->base_topic[0] ? cfg->base_topic : "open3e Gateway");
+        /* The firmware, which is what an owner updates; it used to be the
+         * datapoint database's date (tco99ttocs, discussion #41). */
         o3e_buf_adds(b, ", \"sw_version\": ");
-        o3e_buf_add_json_str(b, o3e_db_version());
+        o3e_buf_add_json_str(b, update_running_version());
         o3e_buf_adds(b, "}");
         return;
     }
@@ -1074,6 +1078,7 @@ static void ha_disco_walk_selection(bool clear)
 
     /* Not datapoints, so the walk never reaches them -- announced separately. */
     ha_disco_grid(&cfg, dev_id, clear);
+    ha_disco_update(&cfg, dev_id, clear);
     ha_disco_plant_image(clear);
     ha_disco_contacts(&cfg, dev_id, clear);
 
@@ -1110,7 +1115,8 @@ static void publish_extra_entity(const mqtt_cfg_t *cfg, const char *dev_id,
      * everything else is an operable control. `cmd` is where a control is
      * told what to do; NULL means the shared command topic. */
     bool is_sensor = strcmp(component, "sensor") == 0 ||
-                     strcmp(component, "binary_sensor") == 0;
+                     strcmp(component, "binary_sensor") == 0 ||
+                     strcmp(component, "update") == 0;
     if (!cmd) {
         cmd = cfg->cmnd_topic;
     }
@@ -1137,8 +1143,10 @@ static void publish_extra_entity(const mqtt_cfg_t *cfg, const char *dev_id,
     o3e_buf_init(&b);
     o3e_buf_adds(&b, "{\"name\": ");
     o3e_buf_add_json_str(&b, name);
-    o3e_buf_adds(&b, ", \"state_topic\": ");
-    o3e_buf_add_json_str(&b, state);
+    if (state) {           /* a button has no state */
+        o3e_buf_adds(&b, ", \"state_topic\": ");
+        o3e_buf_add_json_str(&b, state);
+    }
     o3e_buf_adds(&b, ", \"unique_id\": ");
     char uid[160];
     snprintf(uid, sizeof(uid), "%s_%s", dev_id, object);
@@ -1154,9 +1162,17 @@ static void publish_extra_entity(const mqtt_cfg_t *cfg, const char *dev_id,
     o3e_buf_add_json_str(&b, lwt);
     o3e_buf_adds(&b, ", \"payload_available\": \"online\""
                      ", \"payload_not_available\": \"offline\"");
-    o3e_buf_adds(&b, ", \"device\": {\"identifiers\": [");
-    o3e_buf_add_json_str(&b, dev_id);
-    o3e_buf_adds(&b, "]}}");
+    if (strcmp(component, "update") == 0) {
+        /* The firmware entity describes the gateway in full, name and
+         * firmware version. With one device per controller nothing else
+         * does: the datapoints describe their controllers. */
+        add_device(&b, cfg, dev_id, true);
+        o3e_buf_adds(&b, "}");
+    } else {
+        o3e_buf_adds(&b, ", \"device\": {\"identifiers\": [");
+        o3e_buf_add_json_str(&b, dev_id);
+        o3e_buf_adds(&b, "]}}");
+    }
     if (!b.oom && b.buf) {
         pub_retained(topic, b.buf);
         *(is_sensor ? &n_sensors : &n_controls) += 1;
@@ -1173,6 +1189,23 @@ static void publish_hold_entity(const mqtt_cfg_t *cfg, const char *dev_id,
     char state[CFG_TOPIC_MAX + 8];
     snprintf(state, sizeof(state), "%s/hold", cfg->base_topic);
     publish_extra_entity(cfg, dev_id, component, object, name, state, NULL, extra, clear);
+}
+
+/* The firmware as an update entity, and a button that asks the update site.
+ *
+ * Nothing is fetched unasked, so the newest version is only known after a
+ * check -- the button here, or the one on the update page. The entity has no
+ * command topic: installing stays on the web page, behind the login and the
+ * backup rule (tco99ttocs, discussion #41). */
+static void ha_disco_update(const mqtt_cfg_t *cfg, const char *dev_id, bool clear)
+{
+    char state[CFG_TOPIC_MAX + 8];
+    snprintf(state, sizeof(state), "%s/update", cfg->base_topic);
+    publish_extra_entity(cfg, dev_id, "update", "firmware", "Firmware", state, NULL,
+        "\"device_class\": \"firmware\", \"title\": \"open3e-esp32\"", clear);
+    publish_extra_entity(cfg, dev_id, "button", "update_check", "Nach Update suchen", NULL, NULL,
+        "\"payload_press\": \"{\\\"mode\\\": \\\"update-check\\\"}\", "
+        "\"entity_category\": \"diagnostic\", \"icon\": \"mdi:update\"", clear);
 }
 
 /* Is there a battery storage to charge? One configured for grid charging,

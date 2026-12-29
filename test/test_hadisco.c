@@ -90,6 +90,8 @@ void mqtt_pub_topic(char *out, size_t out_sz, uint16_t ecu, uint16_t did,
 }
 
 /* The device name the poller would use for {device}. */
+const char *update_running_version(void) { return "0.7.0-test"; }
+
 void poller_device_name(uint16_t ecu, char *out, size_t out_sz)
 {
     snprintf(out, out_sz, "Dev_%03X", ecu);
@@ -485,6 +487,59 @@ int main(int argc, char **argv)
     ok("the number's config is retracted, not merely abandoned",
        m != NULL && m->payload[0] == '\0',
        m ? (m->payload[0] ? m->payload : "(empty)") : "(never published)");
+
+    /* --- firmware update entity and check button (#41) --- */
+    snprintf(points, sizeof(points), POINTS_533, "flat");
+    reset(points, "open3e-vent/cmnd", "flat");
+    ha_disco_publish_all();
+    m = find("homeassistant/update/open3e_112233/firmware/config");
+    ok("firmware update entity announced", m != NULL, NULL);
+    if (m) {
+        cJSON *j = cJSON_Parse(m->payload);
+        const cJSON *st = j ? cJSON_GetObjectItem(j, "state_topic") : NULL;
+        ok("update entity reads <base>/update",
+           cJSON_IsString(st) && strcmp(st->valuestring, "open3e-vent/update") == 0, m->payload);
+        ok("update entity cannot install (no command_topic)",
+           j && !cJSON_GetObjectItem(j, "command_topic"), m->payload);
+        const cJSON *dc = j ? cJSON_GetObjectItem(j, "device_class") : NULL;
+        ok("update entity is a firmware", cJSON_IsString(dc) && strcmp(dc->valuestring, "firmware") == 0,
+           m->payload);
+        ok("update entity describes the gateway with its firmware",
+           strstr(m->payload, "\"sw_version\": \"0.7.0-test\"") != NULL, m->payload);
+        cJSON_Delete(j);
+    }
+    /* With one device per controller, too: nothing else names the gateway. */
+    g_cfg.ha_per_ecu = true;
+    ha_disco_publish_all();
+    m = find("homeassistant/update/open3e_112233/firmware/config");
+    ok("per-ECU: update entity still carries the gateway's firmware",
+       m && strstr(m->payload, "\"sw_version\": \"0.7.0-test\"") != NULL
+         && strstr(m->payload, "\"via_device\"") == NULL, m ? m->payload : "(none)");
+    g_cfg.ha_per_ecu = false;
+    ha_disco_publish_all();
+    m = find("homeassistant/button/open3e_112233/update_check/config");
+    ok("update check button announced", m != NULL, NULL);
+    if (m) {
+        cJSON *j = cJSON_Parse(m->payload);
+        const cJSON *pp = j ? cJSON_GetObjectItem(j, "payload_press") : NULL;
+        cJSON *cmd = cJSON_IsString(pp) ? cJSON_Parse(pp->valuestring) : NULL;
+        const cJSON *mo = cmd ? cJSON_GetObjectItem(cmd, "mode") : NULL;
+        ok("button sends update-check", cJSON_IsString(mo) && strcmp(mo->valuestring, "update-check") == 0,
+           m->payload);
+        ok("button has no state_topic", j && !cJSON_GetObjectItem(j, "state_topic"), m->payload);
+        const cJSON *ct = j ? cJSON_GetObjectItem(j, "command_topic") : NULL;
+        ok("button goes to the command topic",
+           cJSON_IsString(ct) && strcmp(ct->valuestring, "open3e-vent/cmnd") == 0, m->payload);
+        cJSON_Delete(cmd);
+        cJSON_Delete(j);
+    }
+    {
+        bool seen = false;
+        for (size_t i = 0; i < g_n; i++) {
+            if (strstr(g_msgs[i].payload, "\"sw_version\": \"0.7.0-test\"")) { seen = true; break; }
+        }
+        ok("gateway device reports the firmware version", seen, NULL);
+    }
 
     /* --- DHW on/off (531): the select sends Mode along with State (#40) --- */
     reset("[{\"ecu\":1664,\"did\":531,\"len\":2,\"enabled\":true,\"interval\":60,"

@@ -15,6 +15,7 @@
 #include "ha_disco.h"
 #include "poller.h"
 #include "mqtt_cmnd.h"
+#include "update.h"
 #include "o3e_flatten.h"
 #include "o3e_json.h"
 
@@ -371,6 +372,8 @@ static void mqtt_ctl_task(void *arg)
              * retained set -- but that is exactly the case where a doorbell
              * would otherwise read "unknown" until the next visitor. */
             contact_publish();
+            /* Retained as well; the version HA's update entity shows. */
+            update_publish_state();
             /* This walk is the deepest thing this task does, and it grew a
              * control entity per writable leaf. It overflowed a 4 KiB stack
              * once, and the only symptom was that everything after it went
