@@ -3395,7 +3395,8 @@ function buildPlantSvg(p) {
 
 function plantNumber(slot, v) {
   let x = v;
-  if (x && typeof x === "object") x = slot.f && slot.f in x ? x[slot.f] : x.Actual;
+  /* An enum is {ID, Text}; 386 came as a bare number before open3e 0.11. */
+  if (x && typeof x === "object") x = slot.f && slot.f in x ? x[slot.f] : ("Actual" in x ? x.Actual : x.ID);
   return typeof x === "number" ? x : undefined;
 }
 
@@ -3426,7 +3427,8 @@ function plantFlow() {
 
 function plantFormat(slot, v) {
   let x = v;
-  if (x && typeof x === "object") x = slot.f && slot.f in x ? x[slot.f] : x.Actual;
+  /* An enum is {ID, Text}; 386 came as a bare number before open3e 0.11. */
+  if (x && typeof x === "object") x = slot.f && slot.f in x ? x[slot.f] : ("Actual" in x ? x.Actual : x.ID);
   if (x === undefined || x === null || typeof x === "object") return "–";
   if (typeof x !== "number") return String(x);
   if (slot.map && slot.map[x] !== undefined) return slot.map[x];

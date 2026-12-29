@@ -75,6 +75,11 @@ static bool slot_number(const cJSON *v, const char *field, double *out)
     if (cJSON_IsObject(v)) {
         n = field ? cJSON_GetObjectItemCaseSensitive(v, field)
                   : cJSON_GetObjectItemCaseSensitive(v, "Actual");
+        /* An enum decodes to {ID, Text}: its number is the ID. The valve
+         * position 386 came as a bare number before open3e 0.11. */
+        if (!n && !field) {
+            n = cJSON_GetObjectItemCaseSensitive(v, "ID");
+        }
     }
     if (!cJSON_IsNumber(n)) {
         return false;

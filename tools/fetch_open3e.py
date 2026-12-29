@@ -19,7 +19,7 @@ OPEN3E_URL = "https://github.com/open3e/open3e.git"
 # two builds of the same firmware commit must not be able to disagree about it.
 # A branch name cannot promise that. (open3e's default branch is `master`, not
 # `main` -- cloning the wrong one fails outright.)
-OPEN3E_REF = "5514163ba3afedeecb0fc92ad22e848ba1ee1c09"   # v0.9.0, 2026-12-17
+OPEN3E_REF = "24182c68a5046e017f974d73cc8bd7329822edbd"   # v0.11.0, 2026-12-28
 
 # E3onCAN adds the passively broadcast datapoints of the Viessmann energy
 # meters, which open3e does not cover: the E380 answers no UDS request, it only

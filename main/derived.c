@@ -55,6 +55,11 @@ static bool decoded_number(const cJSON *v, const char *field, double *out)
     const cJSON *n = v;
     if (cJSON_IsObject(v)) {
         n = cJSON_GetObjectItemCaseSensitive(v, field ? field : "Actual");
+        /* An enum decodes to {ID, Text}: its number is the ID. The valve
+         * position 386 came as a bare number before open3e 0.11. */
+        if (!n && !field) {
+            n = cJSON_GetObjectItemCaseSensitive(v, "ID");
+        }
     }
     if (!cJSON_IsNumber(n)) {
         return false;
